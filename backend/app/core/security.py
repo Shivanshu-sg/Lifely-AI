@@ -63,4 +63,4 @@ def decode_access_token(token: str) -> str | None:
         return user_id
 
     except JWTError:
-        return None
+        return None 

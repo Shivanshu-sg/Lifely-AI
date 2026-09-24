@@ -4,7 +4,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
 
     DATABASE_URL: str = (
-        "postgresql+psycopg2://postgres:postgres@localhost:5432/lifely"
+        "postgresql+psycopg2://postgres:postgres@localhost:5433/lifely"
     )
 
     JWT_SECRET_KEY: str = "change-this-in-production"

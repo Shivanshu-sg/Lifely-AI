@@ -2,6 +2,7 @@ from fastapi import FastAPI
 
 from app.models import Base
 from app.core.database import engine, Base
+from app.models import *
 
 from app.api.auth import router as auth_router
 

@@ -3,6 +3,8 @@ import { Dimensions, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
 import { Image } from "expo-image";
+import { router } from "expo-router";
+import { useEffect } from "react";
 
 import { colors, spacing } from "../../theme";
 
@@ -15,6 +17,14 @@ interface SplashScreenProps {
 export default function SplashScreen({
   autoNavigate = true,
 }: SplashScreenProps) {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      router.replace("/login");
+    }, 2500);
+
+    return () => clearTimeout(timer);
+  }, []);
+
   return (
     <View style={styles.container}>
       <StatusBar style="light" />
@@ -35,10 +45,12 @@ export default function SplashScreen({
       <View style={styles.content}>
         {/* Lifely logo */}
         <View style={styles.logoContainer}>
-          <Image source={require("../../../assets/images/logo.png")}
-            style={styles.logoIcon} />
+          <Image
+            source={require("../../../assets/images/logo.png")}
+            style={styles.logoIcon}
+          />
         </View>
-        
+
         {/* Tagline */}
         <View style={styles.taglineContainer}>
           <Text style={styles.tagline}>Your life.</Text>

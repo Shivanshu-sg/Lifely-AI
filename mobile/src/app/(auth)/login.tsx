@@ -161,7 +161,7 @@ export default function LoginScreen() {
           </Text>
 
           <TouchableOpacity
-            onPress={() => alert('Sign Up')}
+            onPress={() => router.replace('/register')}
           >
             <Text style={styles.registerLink}>
               Sign Up

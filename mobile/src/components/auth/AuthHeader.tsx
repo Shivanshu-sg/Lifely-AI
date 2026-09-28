@@ -1,11 +1,13 @@
-import React from 'react';
+import React from "react";
 import {
   StyleSheet,
   Text,
   View,
-} from 'react-native';
+  Image,
+  useWindowDimensions,
+} from "react-native";
 
-import { colors, spacing } from '../../theme';
+import { colors, spacing } from "../../theme";
 
 interface AuthHeaderProps {
   title: string;
@@ -16,28 +18,35 @@ export default function AuthHeader({
   title,
   subtitle,
 }: AuthHeaderProps) {
+  const { width } = useWindowDimensions();
+
+  // Keep the logo responsive on different screen sizes
+  const logoWidth = Math.min(width - 70, 340);
+
   return (
     <View style={styles.container}>
+      {/* Lifely Logo */}
       <View style={styles.logoContainer}>
-        <View style={styles.logoIcon}>
-          <View style={styles.logoVertical} />
-          <View style={styles.logoBase} />
-          <View style={styles.logoHead} />
-          <View style={styles.logoBody} />
-        </View>
-
-        <Text style={styles.logoText}>
-          Lifely
-        </Text>
+        <Image
+          source={require("../../../assets/images/logo_horizontal.png")}
+          style={[
+            styles.logo,
+            {
+              // width: logoWidth,
+              // height: logoWidth * 0.38,
+              width: 400,
+              height: 200,
+            },
+          ]}
+          resizeMode="contain"
+        />
       </View>
 
-      <Text style={styles.title}>
-        {title}
-      </Text>
+      {/* Heading */}
+      <Text style={styles.title}>{title}</Text>
 
-      <Text style={styles.subtitle}>
-        {subtitle}
-      </Text>
+      {/* Subtitle */}
+      <Text style={styles.subtitle}>{subtitle}</Text>
     </View>
   );
 }
@@ -48,70 +57,23 @@ const styles = StyleSheet.create({
   },
 
   logoContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: spacing.xxl,
+    width: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+
+    // More space around the logo
+    marginTop: spacing.lg,
+    marginBottom: 1,
   },
 
-  logoIcon: {
-    width: 40,
-    height: 40,
-    position: 'relative',
-    marginRight: 8,
-  },
-
-  logoVertical: {
-    position: 'absolute',
-    left: 7,
-    bottom: 8,
-    width: 8,
-    height: 27,
-    borderRadius: 6,
-    backgroundColor: colors.accentLight,
-    transform: [{ rotate: '-8deg' }],
-  },
-
-  logoBase: {
-    position: 'absolute',
-    left: 8,
-    bottom: 5,
-    width: 25,
-    height: 7,
-    borderRadius: 6,
-    backgroundColor: colors.accent,
-    transform: [{ rotate: '-4deg' }],
-  },
-
-  logoHead: {
-    position: 'absolute',
-    right: 6,
-    top: 6,
-    width: 10,
-    height: 10,
-    borderRadius: 10,
-    backgroundColor: colors.accentLight,
-  },
-
-  logoBody: {
-    position: 'absolute',
-    right: 4,
-    top: 17,
-    width: 18,
-    height: 13,
-    borderRadius: 10,
-    backgroundColor: colors.accent,
-    transform: [{ rotate: '-12deg' }],
-  },
-
-  logoText: {
-    fontSize: 26,
-    fontWeight: '700',
-    color: colors.primary,
+  logo: {
+    // Width and height are controlled dynamically
+    // to preserve the horizontal logo aspect ratio.
   },
 
   title: {
     fontSize: 28,
-    fontWeight: '700',
+    fontWeight: "700",
     color: colors.text,
     marginBottom: spacing.sm,
   },

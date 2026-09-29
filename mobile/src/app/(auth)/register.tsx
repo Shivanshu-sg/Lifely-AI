@@ -62,7 +62,7 @@ export default function RegisterScreen() {
       console.log("Registration successful:", response);
 
       // router.replace("/home");
-      alert("Registration successful");
+      router.push("/(onboarding)");
     } catch (error) {
       const message =
         error instanceof Error

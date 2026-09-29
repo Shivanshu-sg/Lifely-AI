@@ -5,6 +5,7 @@ from app.core.database import engine, Base
 from app.models import *
 
 from app.api.auth import router as auth_router
+from app.api.profile import router as profile_router
 
 Base.metadata.create_all(bind=engine)
 
@@ -15,6 +16,7 @@ app = FastAPI(
 )
 
 app.include_router(auth_router)
+app.include_router(profile_router)
 
 @app.get("/health")
 def health_check():

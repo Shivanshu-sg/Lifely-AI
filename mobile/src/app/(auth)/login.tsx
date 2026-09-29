@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -8,78 +8,76 @@ import {
   Text,
   TouchableOpacity,
   View,
-} from 'react-native';
+} from "react-native";
 
-import { router } from 'expo-router';
+import { router } from "expo-router";
 
-import AuthHeader from '../../components/auth/AuthHeader';
-import AuthInput from '../../components/auth/AuthInput';
-import SocialButton from '../../components/auth/SocialButton';
+import AuthHeader from "../../components/auth/AuthHeader";
+import AuthInput from "../../components/auth/AuthInput";
+import SocialButton from "../../components/auth/SocialButton";
+import { loginUser } from "@/services/auth";
 
-import {
-  colors,
-  radius,
-  spacing,
-} from '../../theme';
+import { colors, radius, spacing } from "../../theme";
 
 export default function LoginScreen() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  const handleLogin = () => {
-    if (!email.trim()) {
-      Alert.alert('Missing email', 'Please enter your email.');
-      return;
-    }
-
-    if (!password.trim()) {
+  const handleLogin = async () => {
+    if (!email.trim() || !password) {
       Alert.alert(
-        'Missing password',
-        'Please enter your password.',
+        "Missing information",
+        "Please enter your email and password.",
       );
       return;
     }
 
-    // Temporary
-    // Later this will call your backend.
-    console.log('Login:', {
-      email,
-      password,
-    });
+    try {
+      setLoading(true);
 
-    // For now go to onboarding
-    // router.replace('/(onboarding)');
+      const response = await loginUser({
+        email: email.trim(),
+        password,
+      });
+
+      console.log("Login successful:", response);
+
+      // router.replace("/home");
+      alert("Login successful");
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Unable to login. Please try again.";
+
+      Alert.alert("Login failed", message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleGoogleLogin = () => {
     Alert.alert(
-      'Google Login',
-      'Google authentication will be connected later.',
+      "Google Login",
+      "Google authentication will be connected later.",
     );
   };
 
   const handleAppleLogin = () => {
-    Alert.alert(
-      'Apple Login',
-      'Apple authentication will be connected later.',
-    );
+    Alert.alert("Apple Login", "Apple authentication will be connected later.");
   };
 
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={
-        Platform.OS === 'ios'
-          ? 'padding'
-          : undefined
-      }
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-
         <AuthHeader
           title="Welcome back"
           subtitle="Sign in to continue your journey with Lifely."
@@ -110,24 +108,23 @@ export default function LoginScreen() {
           style={styles.forgotButton}
           onPress={() =>
             Alert.alert(
-              'Forgot Password',
-              'Password recovery will be connected later.',
+              "Forgot Password",
+              "Password recovery will be connected later.",
             )
           }
         >
-          <Text style={styles.forgotText}>
-            Forgot password?
-          </Text>
+          <Text style={styles.forgotText}>Forgot password?</Text>
         </TouchableOpacity>
 
         {/* Sign in */}
         <TouchableOpacity
           style={styles.primaryButton}
           onPress={handleLogin}
-          activeOpacity={0.85}
+          disabled={loading}
+          activeOpacity={0.8}
         >
           <Text style={styles.primaryButtonText}>
-            Sign In
+            {loading ? "Signing in..." : "Sign In"}
           </Text>
         </TouchableOpacity>
 
@@ -135,40 +132,25 @@ export default function LoginScreen() {
         <View style={styles.dividerContainer}>
           <View style={styles.divider} />
 
-          <Text style={styles.dividerText}>
-            OR
-          </Text>
+          <Text style={styles.dividerText}>OR</Text>
 
           <View style={styles.divider} />
         </View>
 
         {/* Google */}
-        <SocialButton
-          provider="google"
-          onPress={handleGoogleLogin}
-        />
+        <SocialButton provider="google" onPress={handleGoogleLogin} />
 
         {/* Apple */}
-        <SocialButton
-          provider="apple"
-          onPress={handleAppleLogin}
-        />
+        <SocialButton provider="apple" onPress={handleAppleLogin} />
 
         {/* Register */}
         <View style={styles.registerContainer}>
-          <Text style={styles.registerText}>
-            Don't have an account?
-          </Text>
+          <Text style={styles.registerText}>Don't have an account?</Text>
 
-          <TouchableOpacity
-            onPress={() => router.replace('/register')}
-          >
-            <Text style={styles.registerLink}>
-              Sign Up
-            </Text>
+          <TouchableOpacity onPress={() => router.replace("/register")}>
+            <Text style={styles.registerLink}>Sign Up</Text>
           </TouchableOpacity>
         </View>
-
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -189,22 +171,22 @@ const styles = StyleSheet.create({
   },
 
   forgotButton: {
-    alignSelf: 'flex-end',
+    alignSelf: "flex-end",
     marginTop: -spacing.sm,
     marginBottom: spacing.lg,
   },
 
   forgotText: {
     fontSize: 13,
-    fontWeight: '500',
+    fontWeight: "500",
     color: colors.primary,
   },
 
   primaryButton: {
     height: 54,
 
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
 
     backgroundColor: colors.primary,
 
@@ -217,12 +199,12 @@ const styles = StyleSheet.create({
     color: colors.textWhite,
 
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: "700",
   },
 
   dividerContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
 
     marginBottom: spacing.xl,
   },
@@ -237,7 +219,7 @@ const styles = StyleSheet.create({
 
   dividerText: {
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: "500",
 
     color: colors.textSecondary,
 
@@ -245,9 +227,9 @@ const styles = StyleSheet.create({
   },
 
   registerContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
 
     marginTop: spacing.xl,
   },
@@ -259,7 +241,7 @@ const styles = StyleSheet.create({
 
   registerLink: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: "700",
     color: colors.primary,
 
     marginLeft: 5,

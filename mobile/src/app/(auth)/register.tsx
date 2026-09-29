@@ -15,53 +15,64 @@ import { router } from "expo-router";
 import AuthHeader from "../../components/auth/AuthHeader";
 import { colors, spacing, radius } from "../../theme";
 
+import { registerUser } from "@/services/auth";
+
 export default function RegisterScreen() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [loading, setLoading] = useState(false);
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  const handleRegister = () => {
+  const handleRegister = async () => {
     if (!name.trim()) {
-      Alert.alert("Missing information", "Please enter your name.");
+      Alert.alert(
+        "Enter name",
+      );
       return;
     }
 
     if (!email.trim()) {
-      Alert.alert("Missing information", "Please enter your email.");
-      return;
-    }
-
-    if (!password) {
-      Alert.alert("Missing information", "Please enter a password.");
-      return;
-    }
-
-    if (password.length < 8) {
       Alert.alert(
-        "Password too short",
-        "Password must contain at least 8 characters."
+        "Enter email",
       );
       return;
     }
 
     if (password !== confirmPassword) {
       Alert.alert(
-        "Passwords don't match",
-        "Please make sure both passwords are the same."
+        "Passwords do not match",
+        "Please enter the same password in both fields.",
       );
       return;
     }
 
-    // TODO:
-    // Connect this to your backend registration API.
-    Alert.alert("Account created", "Your Lifely account has been created.");
+    try {
+      setLoading(true);
 
-    // Later:
-    // router.replace("/onboarding");
+      const response = await registerUser({
+        name: name.trim(),
+        email: email.trim(),
+        password,
+      });
+
+      console.log("Registration successful:", response);
+
+      // router.replace("/home");
+      alert("Registration successful");
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Unable to Register. Please try again.";
+
+      Alert.alert("Registration failed", message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -140,9 +151,7 @@ export default function RegisterScreen() {
               onPress={() => setShowPassword(!showPassword)}
               style={styles.eyeButton}
             >
-              <Text style={styles.eyeIcon}>
-                {showPassword ? "◉" : "○"}
-              </Text>
+              <Text style={styles.eyeIcon}>{showPassword ? "◉" : "○"}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -165,9 +174,7 @@ export default function RegisterScreen() {
             />
 
             <TouchableOpacity
-              onPress={() =>
-                setShowConfirmPassword(!showConfirmPassword)
-              }
+              onPress={() => setShowConfirmPassword(!showConfirmPassword)}
               style={styles.eyeButton}
             >
               <Text style={styles.eyeIcon}>
@@ -181,8 +188,7 @@ export default function RegisterScreen() {
         <View style={styles.termsContainer}>
           <Text style={styles.termsText}>
             By creating an account, you agree to our{" "}
-            <Text style={styles.termsLink}>Terms of Service</Text>{" "}
-            and{" "}
+            <Text style={styles.termsLink}>Terms of Service</Text> and{" "}
             <Text style={styles.termsLink}>Privacy Policy</Text>.
           </Text>
         </View>
@@ -193,16 +199,12 @@ export default function RegisterScreen() {
           onPress={handleRegister}
           activeOpacity={0.8}
         >
-          <Text style={styles.registerButtonText}>
-            Create Account
-          </Text>
+          <Text style={styles.registerButtonText}>Create Account</Text>
         </TouchableOpacity>
 
         {/* Login */}
         <View style={styles.loginContainer}>
-          <Text style={styles.loginText}>
-            Already have an account?{" "}
-          </Text>
+          <Text style={styles.loginText}>Already have an account? </Text>
 
           <TouchableOpacity onPress={() => router.replace("/login")}>
             <Text style={styles.loginLink}>Sign In</Text>

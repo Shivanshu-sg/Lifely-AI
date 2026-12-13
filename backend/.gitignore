@@ -2,3 +2,4 @@ venv
 nodes_2_testing.jsonl
 lifely_node2_eval_100.csv
 lifely_node2_eval_100.jsonl
+.env

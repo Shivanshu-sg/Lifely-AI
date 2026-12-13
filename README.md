@@ -67,8 +67,12 @@ Lifely AI uses a modular, stateful agent workflow:
 - **Core & Auth:** FastAPI app (`app/main.py`), configuration, database setup, JWT/password security (`app/core/`), and authentication endpoints (`app/api/auth.py`).
 - **Database Models (`app/models/`):** SQLAlchemy models for `users`, `user_profiles`, `user_memories`, `conversations`, `messages`, `daily_checkins`, `mood_checkins`, `integrations`, `goals`, `preference`, and `base`.
 - **Profile API:** Profile endpoints and schemas (`app/api/profile.py`, `app/schemas/profile.py`).
-- **Agent Workflow (`app/agent/`):** Initial LangGraph state and node definitions (`state.py`, `nodes.py`), plus Node 2 (query classifier) evaluation datasets (`lifely_node2_eval_100.csv`, `lifely_node2_eval_100.jsonl`, `nodes_2_testing.jsonl`).
-- **Tests (`tests/`):** Pytest suites for authentication (`test_auth.py`) and profile (`test_profile.py`).
+- **Agent Workflow (`app/agent/`):**
+  - Node 1 (`ingest_and_initialize`) and Node 2 (`query_understanding` with structured output and deterministic fallback) in `nodes.py` and `state.py`.
+  - Versioned YAML system prompts in `app/agent/prompts/` (e.g., `query_understanding/v1.yaml`) loaded via `load_prompt`.
+  - Groq LLM helper (`app/core/llm.py`) and settings (`GROQ_API_KEY`, `GROQ_MODEL` in `app/core/config.py`).
+  - Node 2 evaluation datasets (`lifely_node2_eval_100.csv`, `lifely_node2_eval_100.jsonl`, `nodes_2_testing.jsonl`).
+- **Tests (`tests/`):** Pytest suites for authentication (`test_auth.py`) and profile (`test_profile.py`), plus Node 2 evaluation script (`tests/eval_node2.py`).
 
 ### Mobile (`mobile/`)
 - **Expo Router App (`src/app/`):** Route structure for auth, onboarding, main tabs, check-in, briefing, settings, and profile.
@@ -96,6 +100,9 @@ python -m venv venv
 # Install dependencies
 pip install -r requirements.txt
 
+# Configure environment variables (copy .env.example to .env and add your GROQ_API_KEY)
+cp .env.example .env
+
 # Start PostgreSQL container (if already created)
 docker start lifely-postgres
 
@@ -108,6 +115,13 @@ Health check: `GET http://localhost:8000/health`
 Run backend tests:
 ```bash
 pytest
+```
+
+Run Node 2 evaluation (accuracy, macro-F1, safety recall, latency):
+```bash
+python tests/eval_node2.py --limit 10
+# Or test deterministic fallback without an API key:
+python tests/eval_node2.py --use-fallback
 ```
 
 ### 2. Mobile Setup

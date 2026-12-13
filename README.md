@@ -1,0 +1,136 @@
+# Lifely AI
+
+**A personal AI assistant for people with physical disabilities.**
+
+Lifely AI is a context-aware personal assistant that learns each user's routines, preferences, accessibility needs, goals, and self-reported daily condition to provide practical, personalized decision support for everyday life.
+
+---
+
+## Problem Statement
+
+People with physical disabilities face a continuous and often invisible burden of planning everyday life around energy, mobility, accessibility needs, appointments, routines, and changing physical conditions. Existing tools—such as calendars, reminder apps, health trackers, and productivity apps—address these needs separately and lack the personal context connecting them.
+
+Lifely AI reduces this mental load by maintaining a living personal profile and combining user-provided information with calendar, weather, and semantic memory to deliver contextual assistance, daily briefings, emotional check-ins, and lightweight goal support.
+
+---
+
+## Core Features (V1)
+
+1. **Intelligent Personal Profile**
+   - Structured onboarding (disability type, mobility level, assistive devices, fatigue triggers, routines, accessibility preferences, and goals).
+   - Ongoing memory extraction from conversations into a persistent profile and vector memory store.
+   - Retrieval-augmented prompting so every response is contextualized without repeating questions.
+
+2. **Ask Me Anything Assistant**
+   - Conversational interface backed by the user's profile, long-term semantic memories, and current context.
+   - Explicit safety guardrails that route medical diagnosis, medication dosage, legal advice, and emergency situations to appropriate professional care or emergency guidance.
+
+3. **Daily Check-in & Morning Briefing**
+   - Quick daily self-report for energy (1–5), pain (1–5), sleep quality, and optional notes.
+   - Combines check-in data, calendar events, weather forecasts, and a deterministic rules engine to generate a personalized morning briefing.
+
+4. **Emotional Well-being Companion**
+   - Daily mood score (1–5) with optional notes and timestamped history.
+   - Conversational support that references recent mood context alongside static breathing and journaling resources.
+
+---
+
+## Architecture Overview
+
+Lifely AI uses a modular, stateful agent workflow:
+
+1. **Ingest & Initialize State** – Loads user ID, session, and conversation state.
+2. **Query Understanding** – Classifies query intent, extracts entities, and determines required data sources.
+3. **Safety Check** – Routes medical, diagnostic, medication, legal, or emergency queries to safe referral/guidance responses.
+4. **Context Retrieval (Parallel)** – Gathers structured user profile data, semantic memories (`pgvector`), current check-in/mood context, and external integrations (Calendar, Weather, Web Search).
+5. **Context Assembly & Rules Engine** – Deduplicates context and applies deterministic fatigue/planning rules.
+6. **LLM Response Generation** – Produces personalized, actionable responses.
+7. **Post-Processing & Memory Extraction** – Formats the UI response and extracts new long-term facts in parallel.
+
+---
+
+## Tech Stack
+
+- **Frontend:** React Native, Expo (`expo-router`), TypeScript
+- **Backend:** Python, FastAPI, Pydantic, SQLAlchemy, Alembic
+- **Database & Memory:** PostgreSQL, `pgvector` (hybrid/semantic retrieval)
+- **AI & Orchestration:** LangChain, LangGraph, LLM APIs
+- **External Context:** Google Calendar API, Weather API, Web Search API
+- **Background & Notifications:** Redis, Celery, Expo Notifications / FCM
+- **Testing & Infra:** Pytest, Docker, GitHub Actions, Sentry
+
+---
+
+## Current Implementation Status
+
+### Backend (`backend/`)
+- **Core & Auth:** FastAPI app (`app/main.py`), configuration, database setup, JWT/password security (`app/core/`), and authentication endpoints (`app/api/auth.py`).
+- **Database Models (`app/models/`):** SQLAlchemy models for `users`, `user_profiles`, `user_memories`, `conversations`, `messages`, `daily_checkins`, `mood_checkins`, `integrations`, `goals`, `preference`, and `base`.
+- **Profile API:** Profile endpoints and schemas (`app/api/profile.py`, `app/schemas/profile.py`).
+- **Agent Workflow (`app/agent/`):** Initial LangGraph state and node definitions (`state.py`, `nodes.py`), plus Node 2 (query classifier) evaluation datasets (`lifely_node2_eval_100.csv`, `lifely_node2_eval_100.jsonl`, `nodes_2_testing.jsonl`).
+- **Tests (`tests/`):** Pytest suites for authentication (`test_auth.py`) and profile (`test_profile.py`).
+
+### Mobile (`mobile/`)
+- **Expo Router App (`src/app/`):** Route structure for auth, onboarding, main tabs, check-in, briefing, settings, and profile.
+- **UI & Features (`src/`):** Reusable components, feature modules, services, global state store, hooks, theme tokens, constants, types, and utilities.
+
+---
+
+## Getting Started
+
+### Prerequisites
+- Python 3.12+
+- Node.js & npm
+- Docker (for PostgreSQL)
+
+### 1. Backend Setup
+
+```bash
+cd backend
+
+# Create and activate virtual environment
+python -m venv venv
+# Windows PowerShell:
+.\venv\Scripts\Activate.ps1
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Start PostgreSQL container (if already created)
+docker start lifely-postgres
+
+# Run the FastAPI server
+uvicorn app.main:app --reload
+```
+
+Health check: `GET http://localhost:8000/health`
+
+Run backend tests:
+```bash
+pytest
+```
+
+### 2. Mobile Setup
+
+```bash
+cd mobile
+
+# Install dependencies
+npm install
+
+# Start Expo dev server
+npm start
+```
+
+If testing on an Android device/emulator with a local backend:
+```bash
+adb reverse tcp:8000 tcp:8000
+```
+
+---
+
+## Future Roadmap
+
+- **Accessibility Navigator** – Location and route accessibility insights
+- **Career Support** – Personalized workplace and career planning assistance
+- **Education Support** – Study planning and academic accommodations support

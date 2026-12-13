@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from backend.app.agent.state import QueryType
+from app.agent.state import QueryType
 from typing import Any
 
 

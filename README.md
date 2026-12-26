@@ -37,15 +37,22 @@ Lifely AI reduces this mental load by maintaining a living personal profile and 
 
 ## Architecture Overview
 
-Lifely AI uses a modular, stateful agent workflow:
+Lifely AI uses a modular, stateful LangGraph agent workflow (`backend/app/agent/graph.py`):
 
-1. **Ingest & Initialize State** – Loads user ID, session, and conversation state.
-2. **Query Understanding** – Classifies query intent, extracts entities, and determines required data sources.
-3. **Safety Check** – Routes medical, diagnostic, medication, legal, or emergency queries to safe referral/guidance responses.
-4. **Context Retrieval (Parallel)** – Gathers structured user profile data, semantic memories (`pgvector`), current check-in/mood context, and external integrations (Calendar, Weather, Web Search).
-5. **Context Assembly & Rules Engine** – Deduplicates context and applies deterministic fatigue/planning rules.
-6. **LLM Response Generation** – Produces personalized, actionable responses.
-7. **Post-Processing & Memory Extraction** – Formats the UI response and extracts new long-term facts in parallel.
+```mermaid
+flowchart TD
+    START([START]) --> N1[Node 1: Ingest & Initialize]
+    N1 --> N2[Node 2: Query Understanding]
+    N2 --> N3{Node 3: Safety Check}
+    N3 -->|redirect| N4a[Node 4a: Redirect Response]
+    N3 -->|continue| N5[Node 5: Context Retrieval<br/>Profile, Memory, Check-in, External]
+    N5 --> N6[Node 6: Context Assembly]
+    N6 --> N7[Node 7: Response Generation]
+    N4a --> N8[Node 8: Post-processing]
+    N7 --> N8
+    N8 --> N9[Node 9: Memory Extraction & Learning]
+    N9 --> END([END])
+```
 
 ---
 
@@ -68,8 +75,9 @@ Lifely AI uses a modular, stateful agent workflow:
 - **Database Models (`app/models/`):** SQLAlchemy models for `users`, `user_profiles`, `user_memories`, `conversations`, `messages`, `daily_checkins`, `mood_checkins`, `integrations`, `goals`, `preference`, and `base`.
 - **Profile API:** Profile endpoints and schemas (`app/api/profile.py`, `app/schemas/profile.py`).
 - **Agent Workflow (`app/agent/`):**
-  - Node 1 (`ingest_and_initialize`) and Node 2 (`query_understanding` with structured output and deterministic fallback) in `nodes.py` and `state.py`.
-  - Versioned YAML system prompts in `app/agent/prompts/` (e.g., `query_understanding/v1.yaml`) loaded via `load_prompt`.
+  - Full compiled LangGraph workflow in `graph.py` (`build_lifely_graph`) stitching together Nodes 1–9 (`nodes.py`, `state.py`):
+    - Node 1 (`ingest_and_initialize`), Node 2 (`query_understanding`), Node 3 (`safety_check` + `route_after_safety_check`), Node 4a (`redirect_response`), Node 5 (`context_retrieval` 5a–5d), Node 6 (`context_assembly`), Node 7 (`response_generation`), Node 8 (`post_processing`), Node 9 (`memory_extraction`).
+  - Versioned YAML system prompts in `app/agent/prompts/` (`query_understanding/v1.yaml`, `response_generation/v1.yaml`, `memory_extraction/v1.yaml`) loaded via `load_prompt`.
   - Groq LLM helper (`app/core/llm.py`) and settings (`GROQ_API_KEY`, `GROQ_MODEL` in `app/core/config.py`).
   - Node 2 evaluation datasets (`lifely_node2_eval_100.csv`, `lifely_node2_eval_100.jsonl`, `nodes_2_testing.jsonl`).
 - **Tests (`tests/`):** Pytest suites for authentication (`test_auth.py`) and profile (`test_profile.py`), plus Node 2 evaluation script (`tests/eval_node2.py`).

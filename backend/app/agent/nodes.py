@@ -7,12 +7,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.conversation import Conversation
-from app.models.checkin import DailyCheckIn
+from app.models.checkin import DailyCheckin
 from app.models.goal import Goal
 from app.models.memory import UserMemory
 from app.models.message import Message
-from app.models.mood import MoodCheckIn
-from app.models.preference import Preference
+from app.models.mood import MoodCheckin
+from app.models.preference import UserPreference
 from app.models.profile import UserProfile
 from app.agent.prompts import load_prompt
 from app.agent.state import LifelyState, QueryType

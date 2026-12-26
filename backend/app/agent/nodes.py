@@ -309,6 +309,15 @@ def safety_check(state: LifelyState) -> dict[str, Any]:
 
     return result
 
+def redirect_response(state: LifelyState) -> dict[str, Any]:
+    """Node 4a: Pass-through for blocked/redirected safety responses."""
+    return {
+        "metadata": {
+            **state.get("metadata", {}),
+            "node_4a_redirected": True,
+        }
+    }
+
 
 def route_after_safety_check(state: LifelyState) -> str:
     """Conditional edge router for LangGraph after Node 3."""

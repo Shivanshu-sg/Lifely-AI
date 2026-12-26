@@ -455,3 +455,94 @@ def context_retrieval(state: LifelyState, *, db: Session) -> dict[str, Any]:
             "node_5_completed": True,
         },
     }
+
+
+def context_assembly(state: LifelyState) -> dict[str, Any]:
+    """
+    LangGraph Node 6:
+    - Combine and deduplicate retrieved context (profile, memories, current context, external info).
+    - Format a clean, concise context block for the LLM response node.
+    """
+    retrieved = state.get("retrieved_context", {})
+    sections: list[str] = []
+
+    # 1. Profile, preferences, and active goals
+    profile_data = retrieved.get("profile_data") or {}
+    profile = {k: v for k, v in (profile_data.get("profile") or {}).items() if v}
+    if profile:
+        profile_lines = [f"- {k.replace('_', ' ')}: {v}" for k, v in profile.items()]
+        sections.append("User Profile:\n" + "\n".join(profile_lines))
+
+    preferences = [
+        f"- {p['key']}: {p['value']}"
+        for p in (profile_data.get("preferences") or [])
+        if p.get("key") and p.get("value")
+    ]
+    if preferences:
+        sections.append("User Preferences:\n" + "\n".join(preferences))
+
+    goals = [
+        f"- {g['title']}: {g.get('description') or ''} (target: {g.get('target_date')})"
+        for g in (profile_data.get("active_goals") or [])
+        if g.get("title")
+    ]
+    if goals:
+        sections.append("Active Goals:\n" + "\n".join(goals))
+
+    # 2. Deduplicated semantic memories
+    seen_memories: set[str] = set()
+    memory_lines: list[str] = []
+    for mem in retrieved.get("memories") or []:
+        content = (mem.get("content") or "").strip()
+        norm = content.lower()
+        if content and norm not in seen_memories:
+            seen_memories.add(norm)
+            mtype = mem.get("memory_type", "general")
+            memory_lines.append(f"- [{mtype}] {content}")
+    if memory_lines:
+        sections.append("Relevant Memories:\n" + "\n".join(memory_lines))
+
+    # 3. Current context (check-in & mood)
+    current = retrieved.get("current_context") or {}
+    current_lines: list[str] = []
+    checkin = current.get("latest_checkin")
+    if checkin:
+        current_lines.append(
+            f"- Latest Check-in ({checkin.get('checkin_date')}): "
+            f"energy={checkin.get('energy')}/5, pain={checkin.get('pain')}/5, "
+            f"sleep={checkin.get('sleep_quality')}/5"
+            + (f", notes: {checkin['notes']}" if checkin.get("notes") else "")
+        )
+    mood = current.get("latest_mood")
+    if mood:
+        current_lines.append(
+            f"- Latest Mood: {mood.get('mood_score')}/5"
+            + (f" ({mood['note']})" if mood.get("note") else "")
+        )
+    if current_lines:
+        sections.append("Current State:\n" + "\n".join(current_lines))
+
+    # 4. External info (weather, calendar, web results)
+    external = retrieved.get("external_info") or {}
+    ext_lines: list[str] = []
+    if external.get("weather"):
+        ext_lines.append(f"- Weather: {external['weather']}")
+    for ev in external.get("calendar_events") or []:
+        ext_lines.append(f"- Calendar: {ev}")
+    for res in external.get("web_results") or []:
+        ext_lines.append(f"- Web: {res}")
+    if ext_lines:
+        sections.append("External Context:\n" + "\n".join(ext_lines))
+
+    assembled_context = "\n\n".join(sections) if sections else "No additional user context available."
+
+    return {
+        "retrieved_context": {
+            **retrieved,
+            "assembled_context": assembled_context,
+        },
+        "metadata": {
+            **state.get("metadata", {}),
+            "node_6_completed": True,
+        },
+    }

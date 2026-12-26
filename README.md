@@ -37,6 +37,8 @@ Lifely AI reduces this mental load by maintaining a living personal profile and 
 
 ## Architecture Overview
 
+![Lifely AI System Architecture & End-to-End Flow](docs/architecture.jpg)
+
 Lifely AI uses a modular, stateful LangGraph agent workflow (`backend/app/agent/graph.py`):
 
 ```mermaid

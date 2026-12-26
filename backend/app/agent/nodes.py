@@ -546,3 +546,74 @@ def context_assembly(state: LifelyState) -> dict[str, Any]:
             "node_6_completed": True,
         },
     }
+
+
+def response_generation(
+    state: LifelyState,
+    *,
+    llm: Any = None,
+    prompt_version: str = "v1",
+) -> dict[str, Any]:
+    """
+    LangGraph Node 7:
+    - Generate a personalized, context-aware response using the assembled context
+      from Node 6 and recent conversation history.
+    """
+    message_text = state.get("user_message", "").strip()
+    if not message_text:
+        raise ValueError("user_message is required for response_generation.")
+
+    prompt_data = load_prompt("response_generation", version=prompt_version)
+    system_prompt = prompt_data["system_prompt"]
+    resolved_version = str(prompt_data.get("version", prompt_version))
+
+    assembled_context = (
+        state.get("retrieved_context", {}).get("assembled_context")
+        or "No additional user context available."
+    )
+    history = state.get("conversation_history", [])
+    recent_history = "\n".join(
+        f"{msg.get('role', 'user')}: {msg.get('content', '')}"
+        for msg in history[-6:]
+    )
+
+    user_prompt = (
+        f"User Context:\n{assembled_context}\n\n"
+        + (f"Recent Conversation:\n{recent_history}\n\n" if recent_history else "")
+        + f"User Message:\n{message_text}"
+    )
+
+    used_fallback = False
+    if llm is not None:
+        try:
+            ai_msg = llm.invoke(
+                [
+                    ("system", system_prompt),
+                    ("user", user_prompt),
+                ]
+            )
+            response_text = (
+                ai_msg.content if hasattr(ai_msg, "content") else str(ai_msg)
+            ).strip()
+        except Exception:
+            used_fallback = True
+            response_text = (
+                "I'm having trouble connecting right now, but I've noted your message. "
+                "Please try again in a moment."
+            )
+    else:
+        used_fallback = True
+        response_text = (
+            "I'm currently running in offline mode without an LLM connected. "
+            "Your context has been assembled and is ready once an LLM is configured."
+        )
+
+    return {
+        "response": response_text,
+        "metadata": {
+            **state.get("metadata", {}),
+            "node_7_completed": True,
+            "node_7_used_fallback": used_fallback,
+            "node_7_prompt_version": resolved_version,
+        },
+    }

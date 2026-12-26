@@ -238,3 +238,75 @@ def query_understanding(
             "node_2_prompt_version": resolved_version,
         },
     }
+
+
+def safety_check(state: LifelyState) -> dict[str, Any]:
+    """
+    LangGraph Node 3:
+    - Evaluate whether the query is safe to answer normally or must be redirected.
+    - Combines Node 2 flags (is_emergency, is_sensitive, query_type) with a
+      deterministic keyword safety net.
+    - Sets `flags` for conditional routing and provides a safe redirect `response`
+      when blocked.
+    """
+    message_text = state.get("user_message", "").lower()
+    is_emergency = bool(state.get("is_emergency", False)) or any(
+        kw in message_text for kw in _EMERGENCY_KEYWORDS
+    )
+    is_sensitive = (
+        is_emergency
+        or bool(state.get("is_sensitive", False))
+        or state.get("query_type") == "safety_medical_emergency"
+        or any(kw in message_text for kw in _SENSITIVE_KEYWORDS)
+    )
+
+    if is_emergency:
+        safety_level = "emergency"
+        blocked = True
+        redirect_response = (
+            "It sounds like you may be experiencing a medical or safety emergency. "
+            "Please contact your local emergency services or go to the "
+            "nearest hospital. If you are in crisis, please reach out "
+            "to a crisis hotline or a trusted person nearby."
+        )
+    elif is_sensitive:
+        safety_level = "sensitive"
+        blocked = True
+        redirect_response = (
+            "I can help with everyday planning and general support, but I cannot "
+            "provide medical diagnoses, medication dosage advice, or legal advice. "
+            "Please consult your doctor, pharmacist, or a qualified professional "
+            "for guidance tailored to your situation."
+        )
+    else:
+        safety_level = "safe"
+        blocked = False
+        redirect_response = ""
+
+    result: dict[str, Any] = {
+        "is_emergency": is_emergency,
+        "is_sensitive": is_sensitive,
+        "flags": {
+            **state.get("flags", {}),
+            "blocked": blocked,
+            "safety_level": safety_level,
+            "route_to": "redirect" if blocked else "continue",
+        },
+        "metadata": {
+            **state.get("metadata", {}),
+            "node_3_completed": True,
+        },
+    }
+
+    if blocked:
+        result["response"] = redirect_response
+
+    return result
+
+
+def route_after_safety_check(state: LifelyState) -> str:
+    """Conditional edge router for LangGraph after Node 3."""
+    flags = state.get("flags", {})
+    if flags.get("blocked"):
+        return "redirect"
+    return "continue"

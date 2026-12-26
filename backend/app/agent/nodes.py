@@ -657,3 +657,103 @@ def post_processing(
             "completed_at": datetime.now(timezone.utc).isoformat(),
         },
     }
+
+
+class ExtractedFact(BaseModel):
+    """A single long-term fact extracted from the user's message."""
+
+    content: str = Field(description="Concise, self-contained fact about the user.")
+    memory_type: str = Field(
+        default="general",
+        description="One of: condition, mobility, accessibility, fatigue, routine, preference, experience, goal, emotional, general.",
+    )
+    importance: float = Field(default=0.7, ge=0.0, le=1.0)
+    confidence: float = Field(default=0.8, ge=0.0, le=1.0)
+
+
+class MemoryExtractionOutput(BaseModel):
+    """Structured output schema for Node 9 (Memory Extraction & Learning)."""
+
+    facts: list[ExtractedFact] = Field(default_factory=list)
+
+
+def memory_extraction(
+    state: LifelyState,
+    *,
+    db: Session | None = None,
+    llm: Any = None,
+    prompt_version: str = "v1",
+) -> dict[str, Any]:
+    """
+    LangGraph Node 9:
+    - Extract meaningful long-term facts from the user's message.
+    - Persist extracted facts to `UserMemory` if `db` and `user_id` are provided.
+    - Return `new_facts` and update `metadata`.
+    """
+    message_text = state.get("user_message", "").strip()
+    user_id = state.get("user_id")
+
+    if not message_text or state.get("flags", {}).get("blocked"):
+        return {
+            "new_facts": [],
+            "metadata": {
+                **state.get("metadata", {}),
+                "node_9_completed": True,
+                "node_9_facts_saved": 0,
+            },
+        }
+
+    prompt_data = load_prompt("memory_extraction", version=prompt_version)
+    system_prompt = prompt_data["system_prompt"]
+    resolved_version = str(prompt_data.get("version", prompt_version))
+
+    extracted: list[ExtractedFact] = []
+    if llm is not None:
+        try:
+            structured_llm = llm.with_structured_output(MemoryExtractionOutput)
+            result: MemoryExtractionOutput = structured_llm.invoke(
+                [
+                    ("system", system_prompt),
+                    ("user", f"User message:\n{message_text}"),
+                ]
+            )
+            extracted = result.facts
+        except Exception:
+            extracted = []
+
+    saved_facts: list[dict[str, Any]] = []
+    for fact in extracted:
+        content = fact.content.strip()
+        if not content:
+            continue
+        fact_dict = {
+            "content": content,
+            "memory_type": fact.memory_type,
+            "importance": fact.importance,
+            "confidence": fact.confidence,
+        }
+        saved_facts.append(fact_dict)
+
+        if db is not None and user_id:
+            db.add(
+                UserMemory(
+                    user_id=user_id,
+                    content=content,
+                    memory_type=fact.memory_type,
+                    importance=fact.importance,
+                    confidence=fact.confidence,
+                )
+            )
+
+    if db is not None and user_id and saved_facts:
+        db.commit()
+
+    return {
+        "new_facts": saved_facts,
+        "metadata": {
+            **state.get("metadata", {}),
+            "node_9_completed": True,
+            "node_9_facts_saved": len(saved_facts),
+            "node_9_prompt_version": resolved_version,
+        },
+    }

@@ -617,3 +617,43 @@ def response_generation(
             "node_7_prompt_version": resolved_version,
         },
     }
+
+
+def post_processing(
+    state: LifelyState,
+    *,
+    db: Session | None = None,
+) -> dict[str, Any]:
+    """
+    LangGraph Node 8:
+    - Clean and format the final response for UI display.
+    - Persist the assistant message to the database if `db` and `conversation_id` are provided.
+    - Record completion timestamp in `metadata`.
+    """
+    raw_response = (state.get("response") or "").strip()
+    if not raw_response:
+        raw_response = "I'm sorry, I couldn't generate a response right now. Please try again."
+
+    # Normalize excessive blank lines for clean mobile UI rendering
+    formatted_response = "\n\n".join(
+        block.strip() for block in raw_response.split("\n\n") if block.strip()
+    )
+
+    conversation_id = state.get("conversation_id")
+    if db is not None and conversation_id:
+        assistant_msg = Message(
+            conversation_id=conversation_id,
+            role="assistant",
+            content=formatted_response,
+        )
+        db.add(assistant_msg)
+        db.commit()
+
+    return {
+        "response": formatted_response,
+        "metadata": {
+            **state.get("metadata", {}),
+            "node_8_completed": True,
+            "completed_at": datetime.now(timezone.utc).isoformat(),
+        },
+    }

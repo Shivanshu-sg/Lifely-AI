@@ -7,7 +7,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.conversation import Conversation
+from app.models.checkin import DailyCheckIn
+from app.models.goal import Goal
+from app.models.memory import UserMemory
 from app.models.message import Message
+from app.models.mood import MoodCheckIn
+from app.models.preference import Preference
+from app.models.profile import UserProfile
 from app.agent.prompts import load_prompt
 from app.agent.state import LifelyState, QueryType
 from app.schemas.node_schemas import QueryUnderstandingOutput
@@ -310,3 +316,142 @@ def route_after_safety_check(state: LifelyState) -> str:
     if flags.get("blocked"):
         return "redirect"
     return "continue"
+
+
+def retrieve_user_profile(state: LifelyState, *, db: Session) -> dict[str, Any]:
+    """Node 5a: Retrieve structured user profile, preferences, and active goals."""
+    user_id = state.get("user_id")
+    if not user_id or not state.get("needs_profile", True):
+        return {}
+
+    profile = db.scalar(select(UserProfile).where(UserProfile.user_id == user_id))
+    preferences = db.scalars(select(Preference).where(Preference.user_id == user_id)).all()
+    goals = db.scalars(
+        select(Goal).where(Goal.user_id == user_id, Goal.status == "active")
+    ).all()
+
+    return {
+        "profile": {
+            "display_name": getattr(profile, "display_name", None),
+            "disability_suffering_from": getattr(profile, "disability_suffering_from", None),
+            "profession": getattr(profile, "profession", None),
+            "mobility_type": getattr(profile, "mobility_type", None),
+            "assistive_device": getattr(profile, "assistive_device", None),
+            "accessibility_notes": getattr(profile, "accessibility_notes", None),
+            "routine_description": getattr(profile, "routine_description", None),
+        }
+        if profile
+        else {},
+        "preferences": [
+            {"key": getattr(p, "key", None), "value": getattr(p, "value", None)}
+            for p in preferences
+        ],
+        "active_goals": [
+            {"title": g.title, "description": g.description, "target_date": str(g.target_date)}
+            for g in goals
+        ],
+    }
+
+
+def retrieve_memories(
+    state: LifelyState,
+    *,
+    db: Session,
+    limit: int = 5,
+) -> list[dict[str, Any]]:
+    """Node 5b: Retrieve relevant long-term semantic memories for the user."""
+    user_id = state.get("user_id")
+    if not user_id or not state.get("needs_memory", True):
+        return []
+
+    memories = db.scalars(
+        select(UserMemory)
+        .where(UserMemory.user_id == user_id)
+        .order_by(UserMemory.importance.desc(), UserMemory.created_at.desc())
+        .limit(limit)
+    ).all()
+
+    return [
+        {
+            "id": str(m.id),
+            "content": m.content,
+            "memory_type": m.memory_type,
+            "importance": m.importance,
+            "confidence": m.confidence,
+        }
+        for m in memories
+    ]
+
+
+def retrieve_current_context(state: LifelyState, *, db: Session) -> dict[str, Any]:
+    """Node 5c: Retrieve today's check-in, recent mood, and current context."""
+    user_id = state.get("user_id")
+    if not user_id or not state.get("needs_current_context", False):
+        return {}
+
+    latest_checkin = db.scalar(
+        select(DailyCheckIn)
+        .where(DailyCheckIn.user_id == user_id)
+        .order_by(DailyCheckIn.created_at.desc())
+        .limit(1)
+    )
+    latest_mood = db.scalar(
+        select(MoodCheckIn)
+        .where(MoodCheckIn.user_id == user_id)
+        .order_by(MoodCheckIn.created_at.desc())
+        .limit(1)
+    )
+
+    return {
+        "latest_checkin": {
+            "energy": latest_checkin.energy,
+            "pain": latest_checkin.pain,
+            "sleep_quality": latest_checkin.sleep_quality,
+            "notes": latest_checkin.notes,
+            "checkin_date": str(latest_checkin.checkin_date),
+        }
+        if latest_checkin
+        else None,
+        "latest_mood": {
+            "mood_score": latest_mood.mood_score,
+            "note": latest_mood.note,
+            "created_at": latest_mood.created_at.isoformat() if latest_mood.created_at else None,
+        }
+        if latest_mood
+        else None,
+    }
+
+
+def retrieve_external_info(state: LifelyState) -> dict[str, Any]:
+    """Node 5d: Placeholder for external context (Weather, Calendar, Web Search)."""
+    if not state.get("needs_web_search", False) and state.get("query_type") != "real_time_information":
+        return {}
+
+    return {
+        "web_results": [],
+        "weather": None,
+        "calendar_events": [],
+    }
+
+
+def context_retrieval(state: LifelyState, *, db: Session) -> dict[str, Any]:
+    """
+    LangGraph Node 5:
+    - Run Context Retrieval sub-nodes (5a Profile, 5b Memory, 5c Current Context, 5d External Info)
+      based on Node 2 routing flags.
+    - Store combined results in `retrieved_context`.
+    """
+    retrieved_context = {
+        "profile_data": retrieve_user_profile(state, db=db),
+        "memories": retrieve_memories(state, db=db),
+        "current_context": retrieve_current_context(state, db=db),
+        "external_info": retrieve_external_info(state),
+    }
+
+    return {
+        "retrieved_context": retrieved_context,
+        "metadata": {
+            **state.get("metadata", {}),
+            "node_5_completed": True,
+        },
+    }

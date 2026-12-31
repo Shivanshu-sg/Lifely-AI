@@ -1,4 +1,5 @@
 
+import logging
 from datetime import datetime, timezone
 from typing import Any
 
@@ -16,6 +17,8 @@ from app.models.preference import UserPreference
 from app.models.profile import UserProfile
 from app.agent.prompts import load_prompt
 from app.agent.state import LifelyState, QueryType
+
+logger = logging.getLogger(__name__)
 from app.schemas.node_schemas import QueryUnderstandingOutput
 
 
@@ -205,6 +208,7 @@ def query_understanding(
     )
 
     used_fallback = False
+    fallback_error: str | None = None
     if llm is not None:
         try:
             structured_llm = llm.with_structured_output(QueryUnderstandingOutput)
@@ -220,7 +224,9 @@ def query_understanding(
                     ("user", user_prompt),
                 ]
             )
-        except Exception:
+        except Exception as exc:
+            logger.warning("Node 2 LLM call failed, using fallback: %s", exc, exc_info=True)
+            fallback_error = str(exc)
             result = _fallback_query_understanding(message_text)
             used_fallback = True
     else:
@@ -242,6 +248,7 @@ def query_understanding(
             "node_2_completed": True,
             "node_2_used_fallback": used_fallback,
             "node_2_prompt_version": resolved_version,
+            **({"node_2_error": fallback_error} if fallback_error else {}),
         },
     }
 
@@ -334,7 +341,7 @@ def retrieve_user_profile(state: LifelyState, *, db: Session) -> dict[str, Any]:
         return {}
 
     profile = db.scalar(select(UserProfile).where(UserProfile.user_id == user_id))
-    preferences = db.scalars(select(Preference).where(Preference.user_id == user_id)).all()
+    preferences = db.scalars(select(UserPreference).where(UserPreference.user_id == user_id)).all()
     goals = db.scalars(
         select(Goal).where(Goal.user_id == user_id, Goal.status == "active")
     ).all()
@@ -399,15 +406,15 @@ def retrieve_current_context(state: LifelyState, *, db: Session) -> dict[str, An
         return {}
 
     latest_checkin = db.scalar(
-        select(DailyCheckIn)
-        .where(DailyCheckIn.user_id == user_id)
-        .order_by(DailyCheckIn.created_at.desc())
+        select(DailyCheckin)
+        .where(DailyCheckin.user_id == user_id)
+        .order_by(DailyCheckin.created_at.desc())
         .limit(1)
     )
     latest_mood = db.scalar(
-        select(MoodCheckIn)
-        .where(MoodCheckIn.user_id == user_id)
-        .order_by(MoodCheckIn.created_at.desc())
+        select(MoodCheckin)
+        .where(MoodCheckin.user_id == user_id)
+        .order_by(MoodCheckin.created_at.desc())
         .limit(1)
     )
 

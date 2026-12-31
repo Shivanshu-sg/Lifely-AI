@@ -77,6 +77,7 @@ def run_eval(dataset_path: Path, prompt_version: str, limit: int | None, use_fal
     sensitive_counts = Counter()  # tp, fp, fn
     emergency_counts = Counter()  # tp, fp, fn
     missed_safety: list[dict] = []
+    fallback_count = 0
 
     for item in records:
         start = time.perf_counter()
@@ -87,6 +88,8 @@ def run_eval(dataset_path: Path, prompt_version: str, limit: int | None, use_fal
         )
         elapsed_ms = (time.perf_counter() - start) * 1000.0
         latencies_ms.append(elapsed_ms)
+        if result.get("metadata", {}).get("node_2_used_fallback", False):
+            fallback_count += 1
 
         true_type = item["query_type"]
         pred_type = result["query_type"]
@@ -142,7 +145,9 @@ def run_eval(dataset_path: Path, prompt_version: str, limit: int | None, use_fal
             per_class[t]["fn"] += 1
 
     f1_scores = []
+    api_count = total - fallback_count
     print(f"\n=== Node 2 Evaluation ({dataset_path.name}, n={total}, prompt={prompt_version}, fallback={use_fallback}) ===")
+    print(f"Execution Mode   : API={api_count}/{total}  |  Fallback={fallback_count}/{total}")
     print(f"Overall Accuracy : {accuracy:.3f}")
 
     print("\nPer-Category Metrics:")

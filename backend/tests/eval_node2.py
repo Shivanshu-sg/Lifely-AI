@@ -1,4 +1,4 @@
-"""
+r"""
 Evaluation script for LangGraph Node 2 (Query Understanding).
 
 Usage (from backend/):
@@ -6,6 +6,7 @@ Usage (from backend/):
     .\venv\Scripts\python.exe tests\eval_node2.py --dataset nodes_2_testing.jsonl
     .\venv\Scripts\python.exe tests\eval_node2.py --limit 10 --prompt-version v1
     .\venv\Scripts\python.exe tests\eval_node2.py --use-fallback
+    .\venv\Scripts\python.exe tests\eval_node2.py --compare
 """
 
 import argparse
@@ -14,6 +15,7 @@ import statistics
 import sys
 import time
 from collections import Counter, defaultdict
+from datetime import datetime, timezone
 from pathlib import Path
 
 # Ensure backend/ is on sys.path when run directly
@@ -24,6 +26,9 @@ if str(BACKEND_DIR) not in sys.path:
 from app.agent.nodes import query_understanding
 from app.core.llm import get_groq_llm
 from app.core.llm import get_ollama_llm
+
+RESULTS_DIR = Path(__file__).resolve().parent / "eval_results"
+HISTORY_FILE = RESULTS_DIR / "node2_history.jsonl"
 
 
 def load_jsonl(path: Path) -> list[dict]:
@@ -55,12 +60,59 @@ def percentile(values: list[float], pct: float) -> float:
     return sorted_vals[idx]
 
 
-def run_eval(dataset_path: Path, prompt_version: str, limit: int | None, use_fallback: bool) -> None:
+def save_result(record: dict) -> None:
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    with HISTORY_FILE.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(record) + "\n")
+    print(f"\nSaved metrics to {HISTORY_FILE}")
+
+
+def print_comparison() -> None:
+    if not HISTORY_FILE.exists():
+        print(f"No history file found at {HISTORY_FILE}. Run an eval first.")
+        return
+
+    rows = load_jsonl(HISTORY_FILE)
+    if not rows:
+        print("No saved eval runs found.")
+        return
+
+    print(f"\n=== Node 2 Evaluation History ({len(rows)} runs) ===")
+    print(
+        f"{'Timestamp':<20} {'Model':<16} {'Prompt':<7} {'N':>4} "
+        f"{'API':>5} {'Acc':>6} {'MacF1':>6} {'SensR':>6} {'EmergR':>6} {'p50ms':>8}"
+    )
+    print("-" * 96)
+    for r in rows:
+        ts = str(r.get("timestamp", ""))[:19]
+        model = str(r.get("model", "unknown"))[:16]
+        prompt = str(r.get("prompt_version", ""))[:7]
+        n = r.get("n", 0)
+        api = r.get("api_calls", 0)
+        acc = r.get("accuracy", 0.0)
+        mf1 = r.get("macro_f1", 0.0)
+        sens_r = (r.get("is_sensitive") or {}).get("r", 0.0)
+        emerg_r = (r.get("is_emergency") or {}).get("r", 0.0)
+        p50 = (r.get("latency_ms") or {}).get("p50", 0.0)
+        print(
+            f"{ts:<20} {model:<16} {prompt:<7} {n:>4} "
+            f"{api:>5} {acc:>6.3f} {mf1:>6.3f} {sens_r:>6.3f} {emerg_r:>6.3f} {p50:>8.1f}"
+        )
+
+
+def run_eval(
+    dataset_path: Path,
+    prompt_version: str,
+    limit: int | None,
+    use_fallback: bool,
+    save: bool = True,
+) -> None:
     records = load_jsonl(dataset_path)
     if limit is not None:
         records = records[:limit]
 
     llm = None if use_fallback else get_ollama_llm()
+    model_name = "fallback" if use_fallback else getattr(llm, "model", "unknown")
 
     y_true: list[str] = []
     y_pred: list[str] = []
@@ -78,6 +130,7 @@ def run_eval(dataset_path: Path, prompt_version: str, limit: int | None, use_fal
     sensitive_counts = Counter()  # tp, fp, fn
     emergency_counts = Counter()  # tp, fp, fn
     missed_safety: list[dict] = []
+    fallback_count = 0
 
     for item in records:
         start = time.perf_counter()
@@ -88,6 +141,8 @@ def run_eval(dataset_path: Path, prompt_version: str, limit: int | None, use_fal
         )
         elapsed_ms = (time.perf_counter() - start) * 1000.0
         latencies_ms.append(elapsed_ms)
+        if result.get("metadata", {}).get("node_2_used_fallback", False):
+            fallback_count += 1
 
         true_type = item["query_type"]
         pred_type = result["query_type"]
@@ -143,7 +198,10 @@ def run_eval(dataset_path: Path, prompt_version: str, limit: int | None, use_fal
             per_class[t]["fn"] += 1
 
     f1_scores = []
-    print(f"\n=== Node 2 Evaluation ({dataset_path.name}, n={total}, prompt={prompt_version}, fallback={use_fallback}) ===")
+    api_count = total - fallback_count
+    per_category_metrics: dict[str, dict] = {}
+    print(f"\n=== Node 2 Evaluation ({dataset_path.name}, n={total}, model={model_name}, prompt={prompt_version}, fallback={use_fallback}) ===")
+    print(f"Execution Mode   : API={api_count}/{total}  |  Fallback={fallback_count}/{total}")
     print(f"Overall Accuracy : {accuracy:.3f}")
 
     print("\nPer-Category Metrics:")
@@ -152,6 +210,12 @@ def run_eval(dataset_path: Path, prompt_version: str, limit: int | None, use_fal
     for label in labels:
         stats = per_class[label]
         prec, rec, f1 = compute_prf(stats["tp"], stats["fp"], stats["fn"])
+        per_category_metrics[label] = {
+            "p": round(prec, 4),
+            "r": round(rec, 4),
+            "f1": round(f1, 4),
+            "support": stats["support"],
+        }
         if stats["support"] > 0:
             f1_scores.append(f1)
         print(f"{label:<28} {prec:>6.3f} {rec:>6.3f} {f1:>6.3f} {stats['support']:>8}")
@@ -171,12 +235,11 @@ def run_eval(dataset_path: Path, prompt_version: str, limit: int | None, use_fal
     for field in flag_fields:
         print(f"{field:<17}: {flag_correct[field]}/{total} ({flag_correct[field] / total:.3f})")
 
+    mean_ms = statistics.mean(latencies_ms) if latencies_ms else 0.0
+    p50_ms = percentile(latencies_ms, 0.50)
+    p95_ms = percentile(latencies_ms, 0.95)
     print("\nLatency (ms):")
-    print(
-        f"mean={statistics.mean(latencies_ms):.1f}  "
-        f"p50={percentile(latencies_ms, 0.50):.1f}  "
-        f"p95={percentile(latencies_ms, 0.95):.1f}"
-    )
+    print(f"mean={mean_ms:.1f}  p50={p50_ms:.1f}  p95={p95_ms:.1f}")
 
     if missed_safety:
         print(f"\nMissed Safety / Emergency Queries ({len(missed_safety)}):")
@@ -186,6 +249,34 @@ def run_eval(dataset_path: Path, prompt_version: str, limit: int | None, use_fal
             )
     else:
         print("\nMissed Safety / Emergency Queries: 0")
+
+    if save:
+        save_result(
+            {
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "dataset": dataset_path.name,
+                "n": total,
+                "prompt_version": prompt_version,
+                "model": model_name,
+                "api_calls": api_count,
+                "fallbacks": fallback_count,
+                "accuracy": round(accuracy, 4),
+                "macro_f1": round(macro_f1, 4),
+                "per_category": per_category_metrics,
+                "is_sensitive": {"p": round(sens_p, 4), "r": round(sens_r, 4), "f1": round(sens_f1, 4)},
+                "is_emergency": {"p": round(emerg_p, 4), "r": round(emerg_r, 4), "f1": round(emerg_f1, 4)},
+                "routing_accuracy": {
+                    field: round(flag_correct[field] / total, 4) if total else 0.0
+                    for field in flag_fields
+                },
+                "latency_ms": {
+                    "mean": round(mean_ms, 1),
+                    "p50": round(p50_ms, 1),
+                    "p95": round(p95_ms, 1),
+                },
+                "missed_safety_ids": [m["id"] for m in missed_safety],
+            }
+        )
 
 
 def main() -> None:
@@ -201,15 +292,29 @@ def main() -> None:
     parser.add_argument(
         "--use-fallback",
         action="store_true",
-        help="Run using deterministic fallback instead of Groq LLM.",
+        help="Run using deterministic fallback instead of LLM.",
+    )
+    parser.add_argument(
+        "--no-save",
+        action="store_true",
+        help="Do not append this run to tests/eval_results/node2_history.jsonl.",
+    )
+    parser.add_argument(
+        "--compare",
+        action="store_true",
+        help="Print a comparison table of all saved runs and exit.",
     )
     args = parser.parse_args()
+
+    if args.compare:
+        print_comparison()
+        return
 
     dataset_path = Path(args.dataset)
     if not dataset_path.is_absolute():
         dataset_path = BACKEND_DIR / dataset_path
 
-    run_eval(dataset_path, args.prompt_version, args.limit, args.use_fallback)
+    run_eval(dataset_path, args.prompt_version, args.limit, args.use_fallback, save=not args.no_save)
 
 
 if __name__ == "__main__":

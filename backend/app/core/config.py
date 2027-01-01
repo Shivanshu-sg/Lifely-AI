@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     GROQ_API_KEY: str = ""
     GROQ_MODEL: str = "llama-3.1-8b-instant"
 
+    OLLAMA_MODEL: str = "llama3.2:3b"
+    OLLAMA_BASE_URL: str = "http://localhost:11434"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         extra="ignore",
